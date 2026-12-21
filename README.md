@@ -2,6 +2,10 @@
 
 Service-agnostic, infrastructure-agnostic AI SRE control plane built with **FastAPI**, **LangGraph**, **LangChain**, and pluggable collector/executor adapters.
 
+## Live Demo
+
+**[https://stackguard.olender.it/](https://stackguard.olender.it/)** — hosted demo running in `mock` mode (offline simulation, executor in `dry_run`). Open the Replay Studio to browse the bundled demo scenarios.
+
 ## Architecture
 
 - **`src/stackguard/core/`** — Control plane with **zero** knowledge of concrete services or protocols: `models`, `interfaces`, `redactor`, `policy`, `gateway`, `graph`, `orchestrator`, `monitor`, `inventory`.
