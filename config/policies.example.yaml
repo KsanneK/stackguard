@@ -1,0 +1,18 @@
+policies:
+  # Read-only actions allowed automatically without human approval
+  allow_auto:
+    - read_logs
+    - inspect_target
+    - healthcheck
+
+  # Mutating actions that always pause at the HITL approval gate
+  require_approval:
+    - apply_update
+    - reload_config
+    - restart_service
+
+  # Strictly forbidden actions regardless of agent output
+  deny:
+    - raw_shell
+    - delete_storage
+    - network_expose

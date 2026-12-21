@@ -1,0 +1,13 @@
+# Optional Home Assistant plugin example — copy desired entries into config/inventory.yaml (gitignored).
+services:
+  smart-home-hub:
+    service_kind: home_assistant
+    adapter: home_assistant
+    executor: home_assistant
+    risk_tier: critical
+    config:
+      container: home-assistant
+      image: ghcr.io/home-assistant/home-assistant
+      healthcheck_url: http://localhost:8123/api/
+      auth_token_env: HA_TOKEN
+      ignore_unavailable_patterns: []

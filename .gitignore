@@ -1,0 +1,17 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+.pytest_cache/
+dist/
+*.egg-info/
+
+# Environment & Local User Config
+.env
+config/inventory.yaml
+config/policies.yaml
+*.local.yaml
+
+# Runtime Traces & Private Replays
+replays/private/
+replays/replay_*.jsonl

@@ -1,0 +1,40 @@
+services:
+  web-app:
+    kind: container
+    adapter: docker
+    collector: http_probe
+    tier: standard
+    container: example-web-app
+    healthcheck_url: http://127.0.0.1:8080/health
+    expected_status: [200]
+    timeout_seconds: 5
+
+  media-server:
+    kind: container
+    adapter: docker
+    collector: http_probe
+    tier: low
+    container: example-media-server
+    healthcheck_url: http://127.0.0.1:8096/health
+    expected_status: [200]
+    timeout_seconds: 5
+
+  registry:
+    kind: container
+    adapter: docker
+    collector: http_probe
+    tier: standard
+    container: example-registry
+    healthcheck_url: http://127.0.0.1:5000/v2/
+    expected_status: [200]
+    timeout_seconds: 5
+
+  dns-resolver:
+    kind: container
+    adapter: docker
+    collector: http_probe
+    tier: critical
+    container: example-dns-resolver
+    healthcheck_url: http://127.0.0.1:3000/control/status
+    expected_status: [200, 401]
+    timeout_seconds: 3

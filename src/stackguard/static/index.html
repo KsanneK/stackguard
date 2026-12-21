@@ -1,0 +1,600 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>StackGuard — Service-Agnostic SRE Control Plane</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link
+    href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap"
+    rel="stylesheet" />
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['"Plus Jakarta Sans"', 'system-ui', '-apple-system', 'sans-serif'],
+            mono: ['"JetBrains Mono"', 'ui-monospace', 'SFMono-Regular', 'monospace']
+          }
+        }
+      }
+    };
+  </script>
+</head>
+
+<body class="bg-[#f6f7f9] text-slate-900 min-h-screen antialiased selection:bg-slate-900 selection:text-white">
+  <header class="border-b border-slate-200 bg-white/95 backdrop-blur sticky top-0 z-30">
+    <div
+      class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 min-h-16 py-2.5 flex flex-wrap items-center justify-between gap-4">
+      <div class="flex items-center gap-3">
+        <div
+          class="w-9 h-9 rounded-lg bg-slate-900 text-white font-mono text-sm font-semibold flex items-center justify-center tracking-tight">
+          SG
+        </div>
+        <div>
+          <div class="flex items-center gap-2">
+            <h1 class="text-base font-semibold tracking-tight text-slate-900">StackGuard Control Plane</h1>
+            <span
+              class="hidden sm:inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-mono font-medium bg-slate-100 text-slate-600 border border-slate-200">
+              SRE
+            </span>
+          </div>
+          <p id="header-subtitle" class="text-xs text-slate-500">Service-Agnostic SRE • Pluggable Adapters +
+            PolicyEngine + HITL</p>
+        </div>
+      </div>
+
+      <nav class="flex items-center gap-1.5 flex-wrap">
+        <button id="tab-overview" onclick="switchTab('overview')"
+          class="px-3 py-1.5 rounded-md text-xs sm:text-sm font-medium bg-slate-900 text-white transition">
+          Overview &amp; Decisions
+        </button>
+        <button id="tab-services" onclick="switchTab('services')"
+          class="px-3 py-1.5 rounded-md text-xs sm:text-sm font-medium text-slate-600 hover:text-slate-900 hover:bg-slate-100 transition">
+          Services (Inventory)
+        </button>
+        <button id="tab-replay" onclick="switchTab('replay')"
+          class="px-3 py-1.5 rounded-md text-xs sm:text-sm font-medium text-slate-600 hover:text-slate-900 hover:bg-slate-100 transition">
+          Replay Studio
+        </button>
+        <span class="h-5 w-px bg-slate-200 mx-1 hidden sm:inline-block"></span>
+        <button onclick="runMonitorScan()"
+          class="px-3 py-1.5 rounded-md text-xs sm:text-sm font-medium bg-emerald-700 hover:bg-emerald-800 text-white transition">
+          ⚡ Scan Now
+        </button>
+        <button onclick="refreshAll()"
+          class="px-3 py-1.5 rounded-md text-xs sm:text-sm font-medium bg-white hover:bg-slate-50 border border-slate-300 text-slate-700 transition">
+          ↻ Refresh
+        </button>
+      </nav>
+    </div>
+  </header>
+
+  <main class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-6">
+    <section class="grid grid-cols-2 md:grid-cols-4 gap-3.5">
+      <div class="bg-white border border-slate-200/90 rounded-lg p-4 shadow-[0_1px_2px_rgba(15,23,42,0.03)]">
+        <div class="text-[11px] font-mono uppercase tracking-wider text-slate-500">Inventory Services</div>
+        <div id="kpi-total-services" class="text-2xl font-semibold tabular-nums mt-1.5 text-slate-900">—</div>
+      </div>
+      <div class="bg-white border border-slate-200/90 rounded-lg p-4 shadow-[0_1px_2px_rgba(15,23,42,0.03)]">
+        <div class="text-[11px] font-mono uppercase tracking-wider text-slate-500">Healthy / Down</div>
+        <div id="kpi-health" class="text-2xl font-semibold tabular-nums mt-1.5 text-slate-900">—</div>
+      </div>
+      <div class="bg-white border border-slate-200/90 rounded-lg p-4 shadow-[0_1px_2px_rgba(15,23,42,0.03)]">
+        <div class="text-[11px] font-mono uppercase tracking-wider text-slate-500">Pending HITL Decisions</div>
+        <div id="kpi-pending" class="text-2xl font-semibold tabular-nums mt-1.5 text-amber-700">—</div>
+      </div>
+      <div class="bg-white border border-slate-200/90 rounded-lg p-4 shadow-[0_1px_2px_rgba(15,23,42,0.03)]">
+        <div class="text-[11px] font-mono uppercase tracking-wider text-slate-500">Background Monitor</div>
+        <div id="kpi-monitor" class="text-sm font-mono font-medium mt-2.5 text-slate-700">—</div>
+      </div>
+    </section>
+
+    <div id="view-overview" class="space-y-6">
+      <section id="problems-section" class="hidden bg-rose-50/70 border border-rose-200 rounded-lg p-5">
+        <div class="flex items-center justify-between mb-3">
+          <h2 class="text-sm font-semibold text-rose-900">Detected Service Issues</h2>
+          <span class="text-[11px] font-mono uppercase tracking-wider text-rose-700">Collector Probe</span>
+        </div>
+        <div id="problems-list" class="grid md:grid-cols-2 gap-3"></div>
+      </section>
+
+      <section class="bg-white border border-slate-200/90 rounded-lg p-5 shadow-[0_1px_2px_rgba(15,23,42,0.03)]">
+        <div class="flex items-center justify-between mb-4 pb-3 border-b border-slate-100">
+          <div>
+            <h2 class="text-sm font-semibold text-slate-900">Required Decisions (HITL Gate)</h2>
+            <p class="text-xs text-slate-500 mt-0.5">Runs paused before execution awaiting human approval, with pre-HITL
+              validation findings</p>
+          </div>
+        </div>
+        <div id="hitl-list" class="space-y-4"></div>
+      </section>
+
+      <section class="bg-white border border-slate-200/90 rounded-lg p-5 shadow-[0_1px_2px_rgba(15,23,42,0.03)]">
+        <div class="flex items-center justify-between mb-4 pb-3 border-b border-slate-100">
+          <div>
+            <h2 class="text-sm font-semibold text-slate-900">Recent Runs &amp; Replay Traces</h2>
+            <p class="text-xs text-slate-500 mt-0.5">Click any run to inspect redacted inputs, honest step statuses, and
+              provider failover metadata</p>
+          </div>
+        </div>
+        <div id="runs-list"
+          class="divide-y divide-slate-100 border border-slate-200 rounded-lg overflow-hidden bg-white"></div>
+      </section>
+    </div>
+
+    <div id="view-services" class="hidden space-y-4">
+      <div class="flex items-baseline justify-between">
+        <div>
+          <h2 class="text-sm font-semibold text-slate-900">Configured Inventory Services</h2>
+          <p class="text-xs text-slate-500 mt-0.5">Loaded from <code
+              class="font-mono text-slate-700">config/inventory.yaml</code> (or <code
+              class="font-mono text-slate-700">config/inventory.example.yaml</code>)</p>
+        </div>
+      </div>
+      <div id="services-grid" class="grid sm:grid-cols-2 lg:grid-cols-3 gap-4"></div>
+    </div>
+
+    <div id="view-replay" class="hidden space-y-4">
+      <div
+        class="bg-white border border-slate-200/90 rounded-lg p-4 flex flex-wrap items-center justify-between gap-3 shadow-[0_1px_2px_rgba(15,23,42,0.03)]">
+        <div>
+          <h2 class="text-sm font-semibold text-slate-900">Replay Studio</h2>
+          <p class="text-xs text-slate-500 mt-0.5">Mode: Deterministic Trace Replay • Zero Live LLM / Zero
+            Infrastructure Access</p>
+        </div>
+        <div class="flex items-center gap-2 flex-wrap">
+          <select id="demo-select" onchange="loadDemoScenario(this.value)"
+            class="bg-slate-50 border border-slate-300 rounded-md px-3 py-1.5 text-xs sm:text-sm text-slate-800 focus:outline-none focus:border-slate-500"></select>
+          <button onclick="demoStep()"
+            class="px-3 py-1.5 rounded-md text-xs font-medium bg-slate-900 hover:bg-slate-800 text-white transition">Step
+            →</button>
+          <button onclick="demoPlayToggle()" id="demo-play-btn"
+            class="px-3 py-1.5 rounded-md text-xs font-medium bg-white hover:bg-slate-50 border border-slate-300 text-slate-700 transition">▶
+            Play</button>
+          <button onclick="demoReset()"
+            class="px-3 py-1.5 rounded-md text-xs font-medium bg-white hover:bg-slate-50 border border-slate-300 text-slate-700 transition">↺
+            Reset</button>
+        </div>
+      </div>
+
+      <div id="demo-hitl-banner"
+        class="hidden bg-amber-50 border border-amber-300 rounded-lg p-4 flex flex-wrap items-center justify-between gap-3">
+        <div class="text-sm text-amber-950">Paused at <strong class="font-semibold">HITL Gate</strong> — click Approve
+          to replay execution or Reject to cancel.</div>
+        <div class="flex gap-2">
+          <button onclick="demoApprove()"
+            class="px-3 py-1.5 rounded-md text-xs font-semibold bg-emerald-700 hover:bg-emerald-800 text-white transition">✓
+            Approve</button>
+          <button onclick="demoReject()"
+            class="px-3 py-1.5 rounded-md text-xs font-semibold bg-white hover:bg-rose-50 border border-rose-300 text-rose-700 transition">✕
+            Reject</button>
+        </div>
+      </div>
+
+      <div id="demo-steps" class="space-y-3"></div>
+    </div>
+  </main>
+
+  <div id="replay-modal"
+    class="hidden fixed inset-0 z-50 bg-slate-900/40 backdrop-blur-[2px] flex items-center justify-center p-4">
+    <div class="bg-white border border-slate-200 rounded-xl max-w-3xl w-full max-h-[85vh] flex flex-col shadow-xl">
+      <div class="px-5 py-4 border-b border-slate-200 flex items-center justify-between">
+        <div>
+          <h3 id="modal-title" class="font-semibold text-sm text-slate-900">Run Replay Trace</h3>
+          <p id="modal-subtitle" class="text-xs font-mono text-slate-500 mt-0.5"></p>
+        </div>
+        <button onclick="closeModal()"
+          class="text-slate-400 hover:text-slate-800 text-base px-2 py-1 rounded hover:bg-slate-100 transition">✕</button>
+      </div>
+      <div id="modal-body" class="p-5 overflow-y-auto space-y-3 text-xs bg-[#f8f9fb]"></div>
+    </div>
+  </div>
+
+  <script>
+    let inventoryData = [];
+    let runsData = [];
+    let monitorData = {};
+    let demoScenarios = [];
+    let currentDemoSteps = [];
+    let demoCursor = 0;
+    let demoTimer = null;
+
+    function escapeHtml(text) {
+      return String(text ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+    }
+
+    function statusBadge(status) {
+      const map = {
+        completed: 'bg-emerald-50 text-emerald-800 border-emerald-200',
+        waiting_for_approval: 'bg-amber-50 text-amber-800 border-amber-200',
+        running: 'bg-sky-50 text-sky-800 border-sky-200',
+        failed: 'bg-rose-50 text-rose-800 border-rose-200',
+        rolled_back: 'bg-orange-50 text-orange-800 border-orange-200',
+        cancelled_by_human: 'bg-slate-100 text-slate-600 border-slate-200'
+      };
+      const cls = map[status] || 'bg-slate-100 text-slate-700 border-slate-200';
+      return `<span class="px-2 py-0.5 rounded border font-mono text-[10px] font-medium uppercase tracking-wide ${cls}">${escapeHtml(String(status).replaceAll('_', ' '))}</span>`;
+    }
+
+    function tierBadge(tier) {
+      const cls = tier === 'critical'
+        ? 'bg-rose-50 text-rose-700 border-rose-200'
+        : tier === 'standard'
+          ? 'bg-slate-100 text-slate-700 border-slate-200'
+          : 'bg-slate-50 text-slate-500 border-slate-200';
+      return `<span class="px-1.5 py-0.5 rounded border font-mono text-[10px] font-medium uppercase ${cls}">${escapeHtml(tier)}</span>`;
+    }
+
+    function stepStatusBadge(st) {
+      const map = {
+        executed: 'text-emerald-700',
+        skipped: 'text-slate-500',
+        failed: 'text-rose-700',
+        unsupported: 'text-amber-700'
+      };
+      return `<span class="font-semibold uppercase text-[10px] ${map[st] || 'text-slate-700'}">[${escapeHtml(st)}]</span>`;
+    }
+
+    function switchTab(tab) {
+      ['overview', 'services', 'replay'].forEach(t => {
+        document.getElementById(`view-${t}`).classList.toggle('hidden', t !== tab);
+        const btn = document.getElementById(`tab-${t}`);
+        if (t === tab) {
+          btn.className = 'px-3 py-1.5 rounded-md text-xs sm:text-sm font-medium bg-slate-900 text-white transition';
+        } else {
+          btn.className = 'px-3 py-1.5 rounded-md text-xs sm:text-sm font-medium text-slate-600 hover:text-slate-900 hover:bg-slate-100 transition';
+        }
+      });
+      if (tab === 'replay' && demoScenarios.length === 0) initDemoStudio();
+    }
+
+    async function refreshAll() {
+      const [invRes, runsRes, monRes] = await Promise.all([
+        fetch('/inventory?probe=true'),
+        fetch('/runs'),
+        fetch('/monitor/status')
+      ]);
+      inventoryData = await invRes.json();
+      runsData = await runsRes.json();
+      monitorData = await monRes.json();
+      renderAll();
+    }
+
+    async function runMonitorScan() {
+      await fetch('/monitor/scan', { method: 'POST' });
+      await refreshAll();
+    }
+
+    function renderAll() {
+      const up = inventoryData.filter(s => s.status === 'up').length;
+      const down = inventoryData.filter(s => s.status === 'down').length;
+      const pending = runsData.filter(r => r.status === 'waiting_for_approval');
+
+      document.getElementById('kpi-total-services').textContent = inventoryData.length;
+      document.getElementById('kpi-health').innerHTML = `<span class="text-emerald-700">${up}</span> <span class="text-slate-300 font-normal">/</span> <span class="${down ? 'text-rose-700' : 'text-slate-500'}">${down}</span>`;
+      document.getElementById('kpi-pending').textContent = pending.length;
+      document.getElementById('kpi-monitor').textContent = monitorData.enabled
+        ? `ON (${monitorData.interval_seconds}s)`
+        : 'OFF (manual)';
+
+      const downServices = inventoryData.filter(s => s.status === 'down');
+      const probSec = document.getElementById('problems-section');
+      probSec.classList.toggle('hidden', downServices.length === 0);
+      document.getElementById('problems-list').innerHTML = downServices.map(s => `
+        <div class="bg-white border border-rose-200 rounded-lg p-3.5 flex items-center justify-between gap-3">
+          <div>
+            <div class="font-semibold text-sm text-slate-900 flex items-center gap-2">${escapeHtml(s.service_id)} ${tierBadge(s.risk_tier)}</div>
+            <div class="text-xs text-slate-600 mt-0.5">${escapeHtml(s.error || 'Unreachable')} • <span class="font-mono">${escapeHtml(s.adapter)}</span></div>
+          </div>
+          <button onclick="triggerTriage('${escapeHtml(s.service_id)}', 'service_down', 'Service ${escapeHtml(s.service_id)} is down')"
+            class="px-3 py-1.5 rounded-md text-xs font-medium bg-rose-700 hover:bg-rose-800 text-white shrink-0 transition">
+            Triage
+          </button>
+        </div>
+      `).join('');
+
+      const hitlList = document.getElementById('hitl-list');
+      if (pending.length === 0) {
+        hitlList.innerHTML = `<div class="text-sm text-slate-500 py-6 text-center border border-dashed border-slate-200 rounded-lg bg-slate-50/50">No runs awaiting human approval right now.</div>`;
+      } else {
+        hitlList.innerHTML = pending.map(r => {
+          const triage = r.triage || {};
+          const plan = r.action_plan || {};
+          const targetId = plan.target?.service_id || r.incident.service_id;
+          const findings = r.validation_findings || [];
+          const findingsHtml = findings.length ? `
+            <div class="bg-slate-50 rounded-md p-3 border border-slate-200 text-xs space-y-1">
+              <div class="font-mono text-slate-500 uppercase tracking-wider text-[10px]">Pre-HITL Validation Findings</div>
+              ${findings.map(f => {
+            const c = f.severity === 'error' ? 'text-rose-700' : (f.severity === 'warning' ? 'text-amber-800' : 'text-sky-800');
+            return `<div class="${c}"><strong class="font-mono">${escapeHtml(f.severity.toUpperCase())}</strong> (${escapeHtml(f.code)}): ${escapeHtml(f.message)}</div>`;
+          }).join('')}
+            </div>
+          ` : '';
+          return `
+            <div class="bg-white border border-amber-300 rounded-lg p-4 space-y-3">
+              <div class="flex flex-wrap items-center justify-between gap-2">
+                <div class="flex items-center gap-2 flex-wrap">
+                  <span class="font-mono text-xs text-slate-500">#${escapeHtml(r.run_id)}</span>
+                  <span class="font-semibold text-slate-900">${escapeHtml(r.incident.service_id)}</span>
+                  ${tierBadge(r.incident.risk_tier)}
+                  ${statusBadge(r.status)}
+                </div>
+                <div class="flex items-center gap-2">
+                  <button onclick="approveRun('${escapeHtml(r.run_id)}', this)"
+                    class="px-3 py-1.5 rounded-md text-xs font-semibold bg-emerald-700 hover:bg-emerald-800 text-white transition">
+                    ✓ Approve &amp; Execute
+                  </button>
+                  <button onclick="rejectRun('${escapeHtml(r.run_id)}')"
+                    class="px-3 py-1.5 rounded-md text-xs font-semibold bg-white hover:bg-rose-50 border border-slate-300 hover:border-rose-300 text-slate-700 hover:text-rose-700 transition">
+                    ✕ Reject
+                  </button>
+                </div>
+              </div>
+              <div class="grid md:grid-cols-2 gap-3 text-xs">
+                <div class="bg-slate-50 rounded-md p-3 border border-slate-200/80">
+                  <div class="font-mono text-slate-500 uppercase tracking-wider text-[10px] mb-1">Triage Hypothesis</div>
+                  <div class="text-slate-800 font-medium">${escapeHtml(triage.root_cause_hypothesis || r.incident.summary)}</div>
+                  <div class="text-slate-500 mt-1.5">Category: <span class="font-mono text-slate-800">${escapeHtml(triage.category || '—')}</span> • Severity: <span class="font-mono text-amber-800">${escapeHtml(triage.severity || '—')}</span></div>
+                </div>
+                <div class="bg-slate-50 rounded-md p-3 border border-slate-200/80">
+                  <div class="font-mono text-slate-500 uppercase tracking-wider text-[10px] mb-1">Proposed ActionPlan</div>
+                  <div class="font-mono text-slate-900 font-medium">${escapeHtml(plan.action_type || '—')} → ${escapeHtml(targetId)}</div>
+                  <div class="text-slate-500 mt-1.5">Risk: <span class="font-mono text-slate-800">${escapeHtml(plan.risk_tier || '—')}</span> • Rollback: <span class="font-mono text-slate-700">${escapeHtml(plan.rollback_strategy || '—')}</span></div>
+                </div>
+              </div>
+              ${findingsHtml}
+              ${(r.planned_commands && r.planned_commands.length) ? `
+                <div class="bg-slate-50 rounded-md p-3 border border-slate-200/80 text-xs">
+                  <div class="font-mono text-slate-500 uppercase tracking-wider text-[10px] mb-1">Planned Actions / Commands</div>
+                  <pre class="font-mono text-[11px] text-slate-800 overflow-x-auto whitespace-pre-wrap">${r.planned_commands.map(c => '$ ' + escapeHtml(c)).join('\n')}</pre>
+                </div>
+              ` : ''}
+            </div>
+          `;
+        }).join('');
+      }
+
+      const runsList = document.getElementById('runs-list');
+      if (runsData.length === 0) {
+        runsList.innerHTML = `<div class="text-sm text-slate-500 py-6 text-center bg-slate-50/50">No runs recorded yet.</div>`;
+      } else {
+        runsList.innerHTML = runsData.map(r => `
+          <div onclick="openReplay('${escapeHtml(r.run_id)}')"
+            class="cursor-pointer hover:bg-slate-50 px-4 py-3 flex flex-wrap items-center justify-between gap-2 transition">
+            <div class="flex items-center gap-3">
+              <span class="font-mono text-xs text-slate-500">#${escapeHtml(r.run_id)}</span>
+              <span class="font-medium text-sm text-slate-900">${escapeHtml(r.incident.service_id)}</span>
+              <span class="text-xs font-mono text-slate-500">${escapeHtml(r.incident.event_type)}</span>
+            </div>
+            <div class="flex items-center gap-3">
+              <span class="text-xs font-mono text-slate-500">${r.replay_log.length} steps</span>
+              ${statusBadge(r.status)}
+            </div>
+          </div>
+        `).join('');
+      }
+
+      const grid = document.getElementById('services-grid');
+      const isDemo = Boolean(monitorData.demo_mode);
+      grid.innerHTML = inventoryData.map(s => {
+        const dotColor = s.status === 'up' ? 'bg-emerald-600' : (s.status === 'down' ? 'bg-rose-600' : 'bg-slate-400');
+        const svcRuns = runsData.filter(r => r.incident.service_id === s.service_id);
+        const latestRun = svcRuns[0];
+        const footerHtml = isDemo
+          ? `<div class="flex gap-2 pt-3 border-t border-slate-100">
+              <button onclick="triggerTriage('${escapeHtml(s.service_id)}', 'update_available', 'Update available for ${escapeHtml(s.service_id)}')"
+                class="flex-1 px-2.5 py-1.5 rounded-md text-xs font-medium bg-slate-900 hover:bg-slate-800 text-white transition">
+                Update Triage
+              </button>
+              <button onclick="triggerTriage('${escapeHtml(s.service_id)}', 'service_degradation', 'Degradation reported on ${escapeHtml(s.service_id)}')"
+                class="flex-1 px-2.5 py-1.5 rounded-md text-xs font-medium bg-white hover:bg-slate-50 border border-slate-300 text-slate-700 transition">
+                Outage Triage
+              </button>
+            </div>`
+          : `<div class="flex items-center justify-between pt-3 border-t border-slate-100 text-xs text-slate-500">
+              <span>Monitored automatically</span>
+              ${latestRun ? `<button onclick="openReplay('${escapeHtml(latestRun.run_id)}')" class="font-mono text-slate-800 hover:underline font-medium">Inspect #${escapeHtml(latestRun.run_id)}</button>` : ''}
+            </div>`;
+        return `
+          <div class="bg-white border border-slate-200/90 rounded-lg p-4 flex flex-col justify-between space-y-4 shadow-[0_1px_2px_rgba(15,23,42,0.03)]">
+            <div>
+              <div class="flex items-center justify-between gap-2">
+                <div class="flex items-center gap-2">
+                  <span class="w-2 h-2 rounded-full ${dotColor}"></span>
+                  <h3 class="font-semibold text-sm text-slate-900">${escapeHtml(s.service_id)}</h3>
+                </div>
+                ${tierBadge(s.risk_tier)}
+              </div>
+              <div class="mt-3 space-y-1 text-xs text-slate-500">
+                <div>Status: <span class="font-mono text-slate-800 font-medium uppercase">${escapeHtml(s.status)}</span> ${s.latency_ms !== null ? `<span class="font-mono">• ${escapeHtml(s.latency_ms)} ms</span>` : ''}</div>
+                <div>Kind: <span class="font-mono text-slate-700">${escapeHtml(s.service_kind)}</span></div>
+                <div>Adapter: <span class="font-mono text-slate-700">${escapeHtml(s.adapter)}</span></div>
+                <div>Runs: <span class="font-mono text-slate-800">${svcRuns.length}</span></div>
+              </div>
+            </div>
+            ${footerHtml}
+          </div>
+        `;
+      }).join('');
+    }
+
+    async function triggerTriage(serviceId, eventType, summary) {
+      await fetch(`/inventory/${encodeURIComponent(serviceId)}/triage`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ event_type: eventType, summary })
+      });
+      switchTab('overview');
+      await refreshAll();
+    }
+
+    async function approveRun(runId, btn) {
+      if (btn) {
+        btn.disabled = true;
+        btn.textContent = 'Executing...';
+        btn.classList.add('opacity-60', 'cursor-not-allowed');
+      }
+      try {
+        await fetch(`/runs/${runId}/approve`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ approver: 'dashboard_operator' })
+        });
+      } finally {
+        await refreshAll();
+      }
+    }
+
+    async function rejectRun(runId) {
+      await fetch(`/runs/${runId}/reject`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ approver: 'dashboard_operator', reason: 'Rejected from dashboard' })
+      });
+      await refreshAll();
+    }
+
+    function renderStepCard(step) {
+      const meta = step.metadata || {};
+      const badges = [
+        meta.provider ? `provider: ${meta.provider}` : '',
+        meta.failover_used ? '(429 failover)' : '',
+        meta.repaired ? '(schema repaired)' : ''
+      ].filter(Boolean).join(' ');
+      const execSteps = step.output_data?.steps;
+      const stepsHtml = (Array.isArray(execSteps) && execSteps.length)
+        ? `<div class="space-y-1 mb-2">${execSteps.map(s => `<div class="text-[11px] font-mono bg-slate-50 border border-slate-200 rounded px-2.5 py-1 text-slate-800">${stepStatusBadge(s.status)} ${escapeHtml(s.step_name)}${s.detail ? ' — ' + escapeHtml(s.detail) : ''}</div>`).join('')}</div>`
+        : '';
+      const cmds = step.output_data?.commands_executed;
+      const cmdsHtml = (Array.isArray(cmds) && cmds.length)
+        ? `<pre class="bg-slate-900 text-slate-100 p-2.5 rounded-md text-[11px] font-mono overflow-x-auto mb-2">${cmds.map(c => '$ ' + escapeHtml(c)).join('\n')}</pre>`
+        : '';
+      return `
+        <div class="bg-white border border-slate-200 rounded-lg p-3.5 shadow-[0_1px_2px_rgba(15,23,42,0.02)]">
+          <div class="flex flex-wrap items-center justify-between gap-2 mb-2">
+            <div class="font-mono text-xs text-slate-900 font-semibold">#${step.step_index} ${escapeHtml(step.actor)} → ${escapeHtml(step.action)}</div>
+            <div class="text-[11px] font-mono text-amber-800 bg-amber-50 border border-amber-200 rounded px-1.5 py-0.5 ${badges ? '' : 'hidden'}">${escapeHtml(badges)}</div>
+          </div>
+          ${stepsHtml}
+          ${cmdsHtml}
+          <pre class="bg-slate-50 border border-slate-200/80 p-2.5 rounded-md text-[11px] font-mono text-slate-700 overflow-x-auto whitespace-pre-wrap">${escapeHtml(JSON.stringify(step.output_data, null, 2))}</pre>
+        </div>
+      `;
+    }
+
+    async function openReplay(runId) {
+      const res = await fetch(`/runs/${runId}/replay`);
+      const steps = await res.json();
+      document.getElementById('modal-title').textContent = `Replay Trace #${runId}`;
+      document.getElementById('modal-subtitle').textContent = `${steps.length} recorded events (redacted)`;
+      document.getElementById('modal-body').innerHTML = steps.map(renderStepCard).join('');
+      document.getElementById('replay-modal').classList.remove('hidden');
+    }
+
+    function closeModal() {
+      document.getElementById('replay-modal').classList.add('hidden');
+    }
+
+    async function initDemoStudio() {
+      const res = await fetch('/demo/scenarios');
+      demoScenarios = await res.json();
+      const sel = document.getElementById('demo-select');
+      sel.innerHTML = demoScenarios.map(s => `<option value="${escapeHtml(s.id)}">${escapeHtml(s.title)}</option>`).join('');
+      if (demoScenarios.length > 0) await loadDemoScenario(demoScenarios[0].id);
+    }
+
+    async function loadDemoScenario(id) {
+      stopDemoPlay();
+      const res = await fetch(`/demo/scenarios/${id}`);
+      currentDemoSteps = await res.json();
+      demoCursor = 0;
+      renderDemoSteps();
+    }
+
+    function renderDemoSteps() {
+      const visible = currentDemoSteps.slice(0, demoCursor);
+      document.getElementById('demo-steps').innerHTML = visible.length
+        ? visible.map(renderStepCard).join('')
+        : `<div class="bg-white border border-slate-200 rounded-lg p-6 text-center text-sm text-slate-500">Click <strong class="text-slate-800">Step →</strong> or <strong class="text-slate-800">▶ Play</strong> to replay this scenario deterministically.</div>`;
+
+      const nextStep = currentDemoSteps[demoCursor];
+      const pausedAtHitl = nextStep && nextStep.actor === 'hitl' && nextStep.action === 'approve';
+      document.getElementById('demo-hitl-banner').classList.toggle('hidden', !pausedAtHitl);
+      if (pausedAtHitl) stopDemoPlay();
+    }
+
+    function demoStep() {
+      if (demoCursor < currentDemoSteps.length) {
+        demoCursor++;
+        renderDemoSteps();
+      }
+    }
+
+    function demoApprove() {
+      demoStep();
+      if (demoCursor < currentDemoSteps.length) demoStep();
+    }
+
+    function demoReject() {
+      stopDemoPlay();
+      const rej = {
+        step_index: demoCursor,
+        actor: 'hitl',
+        action: 'reject',
+        output_data: { status: 'cancelled_by_human', reason: 'Rejected in Replay Studio' },
+        metadata: {}
+      };
+      document.getElementById('demo-hitl-banner').classList.add('hidden');
+      document.getElementById('demo-steps').innerHTML += renderStepCard(rej);
+    }
+
+    function demoReset() {
+      stopDemoPlay();
+      demoCursor = 0;
+      renderDemoSteps();
+    }
+
+    function demoPlayToggle() {
+      if (demoTimer) {
+        stopDemoPlay();
+        return;
+      }
+      document.getElementById('demo-play-btn').textContent = '⏸ Pause';
+      demoTimer = setInterval(() => {
+        if (demoCursor >= currentDemoSteps.length) {
+          stopDemoPlay();
+          return;
+        }
+        const nextStep = currentDemoSteps[demoCursor];
+        if (nextStep && nextStep.actor === 'hitl' && nextStep.action === 'approve') {
+          renderDemoSteps();
+          return;
+        }
+        demoStep();
+      }, 900);
+    }
+
+    function stopDemoPlay() {
+      if (demoTimer) {
+        clearInterval(demoTimer);
+        demoTimer = null;
+      }
+      const btn = document.getElementById('demo-play-btn');
+      if (btn) btn.textContent = '▶ Play';
+    }
+
+    refreshAll();
+    setInterval(refreshAll, 15000);
+  </script>
+</body>
+
+</html>
