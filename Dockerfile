@@ -7,6 +7,7 @@ COPY src ./src
 RUN uv sync --frozen --no-dev
 
 COPY config ./config
+COPY replays/demo ./replays/demo
 RUN cp -n config/inventory.example.yaml config/inventory.yaml
 
 ENV PATH="/app/.venv/bin:$PATH" \

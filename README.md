@@ -36,3 +36,11 @@ Run tests (including AST architecture boundary checks):
 ```bash
 uv run pytest -v
 ```
+
+## Real-World Usage
+
+StackGuard running against a real Home Assistant instance: the agent detected
+that a new Home Assistant version was available, triaged the incident, and
+performed the update.
+
+![StackGuard detecting and applying a Home Assistant update](docs/images/home_assistant_update_detected.png)
